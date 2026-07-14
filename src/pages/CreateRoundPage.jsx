@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, Calendar, Clock, Users, DollarSign, Palette, Trophy, ArrowLeft, Sparkles } from 'lucide-react';
 import { createRound } from '../utils/storage.js';
-import { SAMPLE_COURSES, GOLF_FORMATS, THEMES } from '../data/courses.js';
+import { getCourses, DIFFICULTY_LABELS, GOLF_FORMATS, THEMES } from '../data/courses.js';
 
 export default function CreateRoundPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
     title: '',
+    courseId: null,
     courseName: '',
     courseLocation: '',
     date: '',
@@ -21,8 +22,14 @@ export default function CreateRoundPage() {
     hostVenmo: '',
     allowWaitlist: true,
   });
+  const [courses, setCourses] = useState([]);
   const [courseSearch, setCourseSearch] = useState('');
   const [showCourseSuggestions, setShowCourseSuggestions] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    getCourses().then(setCourses);
+  }, []);
 
   function handleChange(e) {
     const { name, value, type, checked } = e.target;
@@ -35,6 +42,7 @@ export default function CreateRoundPage() {
   function selectCourse(course) {
     setForm(prev => ({
       ...prev,
+      courseId: course.id,
       courseName: course.name,
       courseLocation: course.location,
     }));
@@ -45,23 +53,25 @@ export default function CreateRoundPage() {
   function handleCourseInput(e) {
     const val = e.target.value;
     setCourseSearch(val);
-    setForm(prev => ({ ...prev, courseName: val, courseLocation: '' }));
+    setForm(prev => ({ ...prev, courseId: null, courseName: val, courseLocation: '' }));
     setShowCourseSuggestions(val.length > 0);
   }
 
-  const filteredCourses = SAMPLE_COURSES.filter(c =>
+  const filteredCourses = courses.filter(c =>
     c.name.toLowerCase().includes(courseSearch.toLowerCase())
   );
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     if (!form.title || !form.courseName || !form.date || !form.teeTime || !form.hostName) return;
-    const round = createRound({
+    setSubmitting(true);
+    const round = await createRound({
       ...form,
       costPerPerson: Number(form.costPerPerson),
       maxPlayers: Number(form.maxPlayers),
     });
-    navigate(`/round/${round.id}`);
+    setSubmitting(false);
+    if (round) navigate(`/round/${round.id}`);
   }
 
   const selectedTheme = THEMES.find(t => t.value === form.theme) || THEMES[0];
@@ -131,17 +141,25 @@ export default function CreateRoundPage() {
             />
             {showCourseSuggestions && filteredCourses.length > 0 && (
               <div className="course-suggestions">
-                {filteredCourses.map(course => (
-                  <button
-                    key={course.name}
-                    type="button"
-                    className="course-suggestion"
-                    onMouseDown={() => selectCourse(course)}
-                  >
-                    <span className="course-suggestion-name">{course.name}</span>
-                    <span className="course-suggestion-location">{course.location}</span>
-                  </button>
-                ))}
+                {filteredCourses.map(course => {
+                  const diff = DIFFICULTY_LABELS[course.difficulty];
+                  return (
+                    <button
+                      key={course.id}
+                      type="button"
+                      className="course-suggestion"
+                      onMouseDown={() => selectCourse(course)}
+                    >
+                      <span className="course-suggestion-name">{course.name}</span>
+                      <span className="course-suggestion-location">{course.location}</span>
+                      {diff && (
+                        <span className="course-suggestion-difficulty">
+                          {diff.emoji} {diff.label}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -284,9 +302,9 @@ export default function CreateRoundPage() {
           </div>
         </div>
 
-        <button type="submit" className="btn btn-primary btn-lg create-submit">
+        <button type="submit" className="btn btn-primary btn-lg create-submit" disabled={submitting}>
           <Sparkles size={20} />
-          Create Round
+          {submitting ? 'Creating...' : 'Create Round'}
         </button>
       </form>
     </div>

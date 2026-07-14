@@ -7,9 +7,13 @@ import RoundCard from '../components/RoundCard.jsx';
 export default function MyRoundsPage() {
   const [rounds, setRounds] = useState([]);
   const [filter, setFilter] = useState('upcoming');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setRounds(getRounds());
+    getRounds().then(data => {
+      setRounds(data);
+      setLoading(false);
+    });
   }, []);
 
   const now = new Date();
@@ -50,7 +54,9 @@ export default function MyRoundsPage() {
         </button>
       </div>
 
-      {displayed.length > 0 ? (
+      {loading ? (
+        <p className="rounds-loading">Loading rounds...</p>
+      ) : displayed.length > 0 ? (
         <div className="rounds-grid">
           {displayed.map(round => (
             <RoundCard key={round.id} round={round} />

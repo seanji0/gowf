@@ -1,86 +1,176 @@
-const ROUNDS_KEY = 'gowf_rounds';
+import { supabase } from '../lib/supabaseClient.js';
+
+const ROUND_SELECT = '*, guests(*), comments(*)';
 const USER_KEY = 'gowf_user';
 
-export function generateId() {
-  return Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
+function mapRound(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    title: row.title,
+    courseId: row.course_id,
+    courseName: row.course_name,
+    courseLocation: row.course_location,
+    date: row.date,
+    teeTime: row.tee_time?.slice(0, 5) ?? row.tee_time,
+    maxPlayers: row.max_players,
+    costPerPerson: Number(row.cost_per_person),
+    format: row.format,
+    theme: row.theme,
+    description: row.description,
+    hostName: row.host_name,
+    hostVenmo: row.host_venmo,
+    allowWaitlist: row.allow_waitlist,
+    createdAt: row.created_at,
+    guests: (row.guests ?? []).map(mapGuest),
+    comments: (row.comments ?? []).map(mapComment),
+  };
 }
 
-export function getRounds() {
-  try {
-    const data = localStorage.getItem(ROUNDS_KEY);
-    return data ? JSON.parse(data) : [];
-  } catch {
+function mapGuest(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    handicap: row.handicap ?? '',
+    status: row.status,
+    paid: row.paid,
+    joinedAt: row.joined_at,
+  };
+}
+
+function mapComment(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    text: row.text,
+    createdAt: row.created_at,
+  };
+}
+
+export async function getRounds() {
+  const { data, error } = await supabase
+    .from('rounds')
+    .select(ROUND_SELECT)
+    .order('date', { ascending: true });
+  if (error) {
+    console.error('getRounds failed', error);
     return [];
   }
+  return data.map(mapRound);
 }
 
-export function saveRounds(rounds) {
-  localStorage.setItem(ROUNDS_KEY, JSON.stringify(rounds));
-}
-
-export function getRound(id) {
-  const rounds = getRounds();
-  return rounds.find(r => r.id === id) || null;
-}
-
-export function createRound(roundData) {
-  const rounds = getRounds();
-  const newRound = {
-    id: generateId(),
-    createdAt: new Date().toISOString(),
-    guests: [],
-    comments: [],
-    ...roundData,
-  };
-  rounds.push(newRound);
-  saveRounds(rounds);
-  return newRound;
-}
-
-export function updateRound(id, updates) {
-  const rounds = getRounds();
-  const index = rounds.findIndex(r => r.id === id);
-  if (index === -1) return null;
-  rounds[index] = { ...rounds[index], ...updates };
-  saveRounds(rounds);
-  return rounds[index];
-}
-
-export function deleteRound(id) {
-  const rounds = getRounds();
-  saveRounds(rounds.filter(r => r.id !== id));
-}
-
-export function addGuest(roundId, guest) {
-  const round = getRound(roundId);
-  if (!round) return null;
-  const existingIndex = round.guests.findIndex(g => g.id === guest.id);
-  if (existingIndex >= 0) {
-    round.guests[existingIndex] = { ...round.guests[existingIndex], ...guest };
-  } else {
-    round.guests.push({ id: generateId(), joinedAt: new Date().toISOString(), ...guest });
+export async function getRound(id) {
+  const { data, error } = await supabase
+    .from('rounds')
+    .select(ROUND_SELECT)
+    .eq('id', id)
+    .order('joined_at', { foreignTable: 'guests', ascending: true })
+    .order('created_at', { foreignTable: 'comments', ascending: true })
+    .maybeSingle();
+  if (error) {
+    console.error('getRound failed', error);
+    return null;
   }
-  return updateRound(roundId, { guests: round.guests });
+  return mapRound(data);
 }
 
-export function removeGuest(roundId, guestId) {
-  const round = getRound(roundId);
-  if (!round) return null;
-  round.guests = round.guests.filter(g => g.id !== guestId);
-  return updateRound(roundId, { guests: round.guests });
+export async function createRound(roundData) {
+  const { data, error } = await supabase
+    .from('rounds')
+    .insert({
+      title: roundData.title,
+      course_id: roundData.courseId ?? null,
+      course_name: roundData.courseName,
+      course_location: roundData.courseLocation || null,
+      date: roundData.date,
+      tee_time: roundData.teeTime,
+      max_players: roundData.maxPlayers,
+      cost_per_person: roundData.costPerPerson,
+      format: roundData.format,
+      theme: roundData.theme,
+      description: roundData.description || null,
+      host_name: roundData.hostName,
+      host_venmo: roundData.hostVenmo || null,
+      allow_waitlist: roundData.allowWaitlist,
+    })
+    .select(ROUND_SELECT)
+    .single();
+  if (error) {
+    console.error('createRound failed', error);
+    return null;
+  }
+  return mapRound(data);
 }
 
-export function addComment(roundId, comment) {
-  const round = getRound(roundId);
-  if (!round) return null;
-  round.comments.push({
-    id: generateId(),
-    createdAt: new Date().toISOString(),
-    ...comment,
+export async function deleteRound(id) {
+  const { error } = await supabase.from('rounds').delete().eq('id', id);
+  if (error) console.error('deleteRound failed', error);
+  return !error;
+}
+
+export async function addGuest(roundId, guest) {
+  if (guest.id) {
+    const { error } = await supabase
+      .from('guests')
+      .update({
+        name: guest.name,
+        handicap: guest.handicap || null,
+        status: guest.status,
+        ...('paid' in guest ? { paid: guest.paid } : {}),
+      })
+      .eq('id', guest.id);
+    if (error) {
+      console.error('addGuest (update) failed', error);
+      return null;
+    }
+  } else {
+    const { error } = await supabase.from('guests').insert({
+      round_id: roundId,
+      name: guest.name,
+      handicap: guest.handicap || null,
+      status: guest.status,
+      paid: guest.paid ?? false,
+    });
+    if (error) {
+      console.error('addGuest (insert) failed', error);
+      return null;
+    }
+  }
+  return getRound(roundId);
+}
+
+export async function removeGuest(roundId, guestId) {
+  const { error } = await supabase.from('guests').delete().eq('id', guestId);
+  if (error) {
+    console.error('removeGuest failed', error);
+    return null;
+  }
+  return getRound(roundId);
+}
+
+export async function markGuestPaid(roundId, guestId) {
+  const { error } = await supabase.from('guests').update({ paid: true }).eq('id', guestId);
+  if (error) {
+    console.error('markGuestPaid failed', error);
+    return null;
+  }
+  return getRound(roundId);
+}
+
+export async function addComment(roundId, comment) {
+  const { error } = await supabase.from('comments').insert({
+    round_id: roundId,
+    name: comment.name,
+    text: comment.text,
   });
-  return updateRound(roundId, { comments: round.comments });
+  if (error) {
+    console.error('addComment failed', error);
+    return null;
+  }
+  return getRound(roundId);
 }
 
+// Local-only: just prefills "your name" on this device, not shared state.
 export function getUser() {
   try {
     const data = localStorage.getItem(USER_KEY);

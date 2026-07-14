@@ -1,17 +1,36 @@
-export const SAMPLE_COURSES = [
-  { name: 'Pebble Beach Golf Links', location: 'Pebble Beach, CA', holes: 18, par: 72 },
-  { name: 'Augusta National Golf Club', location: 'Augusta, GA', holes: 18, par: 72 },
-  { name: 'Torrey Pines (South)', location: 'La Jolla, CA', holes: 18, par: 72 },
-  { name: 'Bandon Dunes', location: 'Bandon, OR', holes: 18, par: 72 },
-  { name: 'Bethpage Black', location: 'Farmingdale, NY', holes: 18, par: 71 },
-  { name: 'Pinehurst No. 2', location: 'Pinehurst, NC', holes: 18, par: 72 },
-  { name: 'TPC Sawgrass', location: 'Ponte Vedra Beach, FL', holes: 18, par: 72 },
-  { name: 'Whistling Straits', location: 'Haven, WI', holes: 18, par: 72 },
-  { name: 'Chambers Bay', location: 'University Place, WA', holes: 18, par: 72 },
-  { name: 'Kiawah Island (Ocean)', location: 'Kiawah Island, SC', holes: 18, par: 72 },
-  { name: 'The Olympic Club', location: 'San Francisco, CA', holes: 18, par: 71 },
-  { name: 'Erin Hills', location: 'Erin, WI', holes: 18, par: 72 },
-];
+import { supabase } from '../lib/supabaseClient.js';
+
+export const DIFFICULTY_LABELS = {
+  1: { label: 'Easygoing', emoji: '\u{1F7E2}' },
+  2: { label: 'Relaxed', emoji: '\u{1F7E2}' },
+  3: { label: 'Moderate', emoji: '\u{1F7E1}' },
+  4: { label: 'Challenging', emoji: '\u{1F7E0}' },
+  5: { label: 'Tough', emoji: '\u{1F534}' },
+};
+
+function mapCourse(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    location: row.location,
+    holes: row.holes,
+    par: row.par,
+    difficulty: row.difficulty,
+    difficultyTags: row.difficulty_tags ?? [],
+    priceTier: row.price_tier,
+    beginnerFriendly: row.beginner_friendly,
+    bookingUrl: row.booking_url,
+  };
+}
+
+export async function getCourses() {
+  const { data, error } = await supabase.from('courses').select('*').order('name');
+  if (error) {
+    console.error('getCourses failed', error);
+    return [];
+  }
+  return data.map(mapCourse);
+}
 
 export const GOLF_FORMATS = [
   { value: 'stroke', label: 'Stroke Play', description: 'Traditional — lowest total score wins' },

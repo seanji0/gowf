@@ -699,6 +699,12 @@ input, select, textarea, button {
   color: var(--color-text-muted);
 }
 
+.course-suggestion-difficulty {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
 /* Format options */
 .format-options {
   display: grid;
@@ -1710,6 +1716,12 @@ input, select, textarea, button {
 .rounds-empty p {
   color: var(--color-text-secondary);
   margin-bottom: 24px;
+}
+
+.rounds-loading {
+  text-align: center;
+  padding: 100px 24px;
+  color: var(--color-text-secondary);
 }
 
 /* ============ NOT FOUND ============ */

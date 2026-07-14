@@ -4,7 +4,7 @@ import {
   MapPin, Calendar, Clock, Users, DollarSign, Trophy,
   ArrowLeft, Info, Trash2,
 } from 'lucide-react';
-import { getRound, addGuest, addComment, deleteRound, updateRound } from '../utils/storage.js';
+import { getRound, addGuest, addComment, deleteRound, markGuestPaid } from '../utils/storage.js';
 import { formatDate, formatTime, formatCurrency, getStatusCounts } from '../utils/helpers.js';
 import { THEMES, GOLF_FORMATS } from '../data/courses.js';
 import RSVPButtons from '../components/RSVPButtons.jsx';
@@ -17,6 +17,7 @@ export default function RoundDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [round, setRound] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [rsvpName, setRsvpName] = useState('');
   const [rsvpHandicap, setRsvpHandicap] = useState('');
   const [myStatus, setMyStatus] = useState(null);
@@ -25,22 +26,33 @@ export default function RoundDetailPage() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
-    const data = getRound(id);
-    if (!data) return;
-    setRound(data);
+    let cancelled = false;
+    getRound(id).then(data => {
+      if (cancelled) return;
+      setRound(data);
+      setLoading(false);
+      if (!data) return;
 
-    // Check if returning visitor
-    const savedId = localStorage.getItem(`gowf_guest_${id}`);
-    if (savedId && data.guests) {
-      const existing = data.guests.find(g => g.id === savedId);
-      if (existing) {
-        setMyGuestId(savedId);
-        setMyStatus(existing.status);
-        setRsvpName(existing.name);
-        setRsvpHandicap(existing.handicap || '');
+      // Check if returning visitor
+      const savedId = localStorage.getItem(`gowf_guest_${id}`);
+      if (savedId && data.guests) {
+        const existing = data.guests.find(g => g.id === savedId);
+        if (existing) {
+          setMyGuestId(savedId);
+          setMyStatus(existing.status);
+          setRsvpName(existing.name);
+          setRsvpHandicap(existing.handicap || '');
+        }
       }
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
+
+  if (loading) {
+    return <p className="rounds-loading">Loading round...</p>;
+  }
 
   if (!round) {
     return (
@@ -61,7 +73,7 @@ export default function RoundDetailPage() {
   const formatInfo = GOLF_FORMATS.find(f => f.value === round.format);
   const isFull = spotsLeft <= 0;
 
-  function handleRSVP(status) {
+  async function handleRSVP(status) {
     if (!rsvpName.trim()) return;
 
     const guestData = {
@@ -75,7 +87,7 @@ export default function RoundDetailPage() {
       guestData.id = myGuestId;
     }
 
-    const updated = addGuest(id, guestData);
+    const updated = await addGuest(id, guestData);
     if (updated) {
       setRound(updated);
       setMyStatus(status);
@@ -88,23 +100,19 @@ export default function RoundDetailPage() {
     }
   }
 
-  function handleAddComment(comment) {
-    const updated = addComment(id, comment);
+  async function handleAddComment(comment) {
+    const updated = await addComment(id, comment);
     if (updated) setRound(updated);
   }
 
-  function handlePaymentComplete() {
+  async function handlePaymentComplete() {
     if (!myGuestId) return;
-    const guest = round.guests.find(g => g.id === myGuestId);
-    if (guest) {
-      guest.paid = true;
-      const updated = updateRound(id, { guests: round.guests });
-      if (updated) setRound(updated);
-    }
+    const updated = await markGuestPaid(id, myGuestId);
+    if (updated) setRound(updated);
   }
 
-  function handleDelete() {
-    deleteRound(id);
+  async function handleDelete() {
+    await deleteRound(id);
     navigate('/my-rounds');
   }
 
